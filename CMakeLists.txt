@@ -25,3 +25,7 @@ add_subdirectory(crates)
 add_executable(cvi_probe tools/probe.cpp)
 target_link_libraries(cvi_probe PRIVATE cvi_sys cvi_frame cvi_vpss cvi_venc cvi::mpi)
 target_compile_options(cvi_probe PRIVATE -Wall -Wextra -Wpedantic)
+
+add_executable(cvi_venc_try tools/venc_try.cpp)
+target_link_libraries(cvi_venc_try PRIVATE cvi_sys cvi_venc cvi::mpi)
+target_compile_options(cvi_venc_try PRIVATE -Wall -Wextra -Wpedantic)

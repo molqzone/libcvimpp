@@ -130,6 +130,14 @@ protected:
 ///
 /// There is no `Venc` module handle: this release exports no `CVI_VENC_Init`,
 /// so a channel is created straight from a `Sys` -- the same shape as `vpss`.
+///
+/// Preconditions, measured on the board:
+/// - a live VB floorplan (`VbPools`): the channel's stream buffer comes from it;
+/// - the VI/ISP pipeline must already be initialised. With the application
+///   stopped, `CVI_VENC_CreateChn(0)` did not return within 75 s -- it blocks
+///   instead of failing, which is the worst failure mode this wrapper knows
+///   about, and no wrapper can detect it from userspace. A channel id the driver
+///   does not offer answers `EN_ERR_NOT_SUPPORT` immediately.
 class VideoChannel : public Channel {
 public:
     [[nodiscard]] static std::expected<VideoChannel, std::string> create(const Sys& sys, const VideoConfig& config);

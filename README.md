@@ -112,6 +112,20 @@ ssh debian@10.42.0.1 'cd /tmp/cvimpp && sudo -n env LD_LIBRARY_PATH=/tmp/cvimpp/
 `/dev/cvi-*` is `0600 root:root`, so everything above `CVI_SYS_IsInited()` needs
 root even though the login user is in the `video` group.
 
+Measured on the board (2026-12-06, `5.10.4-20241014-4+`, application stopped):
+
+| step | result |
+| --- | --- |
+| `Sys::acquire()` + `VbPools::create(2 pools)` | accepted; `cvi_sys_vb_layout` exits 0 |
+| `vpss::Group::create` (640x480 NV21, crop) | group 0 created; `receive` -> `nullopt` on timeout |
+| `venc::VideoChannel::create(chn 0)` | **blocks**, not even after 75 s |
+| `CVI_VENC_CreateChn(chn 1)` | `CVI_ID_VENC/0x04 EN_ERR_NOT_SUPPORT (0xC0078008)` |
+| `CVI_VENC_GetChnAttr(255)` | bare `-1` -- this is what fixed the status decoder |
+
+The blocking case is the reason `VideoChannel::create` documents the VI/ISP
+precondition instead of guessing: the vendor call hangs rather than returning an
+error, and nothing in userspace can tell.
+
 `cvi_probe` is read-only on purpose: it is safe to run while the application owns
 the pipeline. Anything that calls `Sys::acquire()`, `VbPools::create()` or
 creates a group/channel is not -- `CVI_VB_*` is a kernel-global floorplan, and

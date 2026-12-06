@@ -7,6 +7,7 @@
 
 #include <cvi/frame/format.hpp>
 #include <cvi/sys/timeout.hpp>
+#include <cvi/sys/vb.hpp>
 #include <cvi/venc/venc.hpp>
 
 #include <chrono>
@@ -26,6 +27,20 @@ int main() {
     const auto sys = cvi::Sys::acquire();
     if (!sys) {
         std::cerr << sys.error() << '\n';
+        return EXIT_FAILURE;
+    }
+
+    // VENC draws its stream buffer from the VB floorplan. The other precondition
+    // is the VI/ISP pipeline: with the application stopped, creating a channel
+    // blocks instead of failing (measured), so this program needs the camera
+    // stack up to get past `create`.
+    const cvi::VbPool floorplan[] = {
+        {.block_size = kWidth * kHeight * 3U / 2U, .block_count = 6},
+        {.block_size = kWidth * kHeight * 3U / 2U, .block_count = 4},
+    };
+    const auto pools = cvi::VbPools::create(*sys, floorplan);
+    if (!pools) {
+        std::cerr << pools.error() << '\n';
         return EXIT_FAILURE;
     }
 
