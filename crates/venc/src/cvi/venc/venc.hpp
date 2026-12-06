@@ -79,8 +79,14 @@ private:
 /// while one is alive.
 class Encoding {
 public:
+    // Copyable on purpose (a caller may hold one per consumer), but movable as
+    // well: declaring the copy operations and the destructor suppresses the
+    // implicit move, so `std::move(encoding)` silently became a copy and paid an
+    // atomic refcount bump per hand-off.
     Encoding(const Encoding&) = default;
     Encoding& operator=(const Encoding&) = default;
+    Encoding(Encoding&&) noexcept = default;
+    Encoding& operator=(Encoding&&) noexcept = default;
     ~Encoding() = default;
 
     /// Queue a frame (`CVI_VENC_SendFrame`); a full input queue after `timeout`

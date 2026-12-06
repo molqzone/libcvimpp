@@ -71,8 +71,15 @@ public:
     [[nodiscard]] std::expected<Encoder, std::string> encode(const venc::VideoConfig& config) const;
 
     [[nodiscard]] PixelFormat format() const noexcept;
+    /// Sensor geometry: what the VI channel streams, before the VPSS channel
+    /// crops or scales it.
     [[nodiscard]] std::uint32_t width() const noexcept;
     [[nodiscard]] std::uint32_t height() const noexcept;
+    /// Geometry of the channel this pipeline hands out -- what an encoder fed by
+    /// it must be configured for. `width()` is the sensor, so the two differ
+    /// whenever the output scales.
+    [[nodiscard]] std::uint32_t output_width() const noexcept;
+    [[nodiscard]] std::uint32_t output_height() const noexcept;
     [[nodiscard]] std::int32_t sensor_fps() const noexcept;
 
 private:

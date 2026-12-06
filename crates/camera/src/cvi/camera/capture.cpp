@@ -47,12 +47,13 @@ namespace {
 } // namespace
 
 struct Capture::State {
-    State(Sys sys_in, VbPools vb_in, vi::Vi vi_in, vpss::Group group_in, Link link_in)
+    State(Sys sys_in, VbPools vb_in, vi::Vi vi_in, vpss::Group group_in, Link link_in, vpss::Output output_in)
         : sys{std::move(sys_in)},
           vb{std::move(vb_in)},
           vi{std::move(vi_in)},
           group{std::move(group_in)},
-          link{std::move(link_in)} {}
+          link{std::move(link_in)},
+          output{output_in} {}
 
     State(const State&) = delete;
     State& operator=(const State&) = delete;
@@ -64,6 +65,7 @@ struct Capture::State {
     vi::Vi vi;
     vpss::Group group;
     Link link;
+    vpss::Output output; // what the channel produces, for the encoder's check
 };
 
 Capture::Capture(std::shared_ptr<const State> state) noexcept : state_{std::move(state)} {}
@@ -117,7 +119,7 @@ std::expected<Capture, std::string> Capture::open(const Config& config) {
 
     detail::mark_pipeline_up(true);
     return Capture{std::make_shared<const State>(*sys, std::move(*vb), std::move(*vi), std::move(*group),
-                                                 std::move(*link))};
+                                                 std::move(*link), config.output)};
 }
 
 std::expected<std::optional<Frame>, std::string> Capture::receive(Timeout timeout) const {
@@ -149,9 +151,13 @@ std::expected<Encoder, std::string> Capture::encode(const venc::VideoConfig& con
     if (state_ == nullptr) {
         return std::unexpected(std::string{"Capture::encode: no pipeline"});
     }
-    if (config.size.width != width() || config.size.height != height()) {
-        return std::unexpected(std::format("Capture::encode: {}x{} asked for a {}x{} pipeline", config.size.width,
-                                           config.size.height, width(), height()));
+    // The encoder is fed from the channel, so its size has to match the channel,
+    // not the sensor: with a 320x240 output off a 640x480 sensor, comparing
+    // against width() rejected every encoder the pipeline could actually feed.
+    if (config.size.width != output_width() || config.size.height != output_height()) {
+        return std::unexpected(std::format("Capture::encode: {}x{} asked for a {}x{} channel (sensor {}x{})",
+                                           config.size.width, config.size.height, output_width(), output_height(),
+                                           width(), height()));
     }
 
     auto channel = venc::VideoChannel::create(state_->sys, config);
@@ -172,5 +178,13 @@ std::uint32_t Capture::width() const noexcept { return state_ != nullptr ? state
 std::uint32_t Capture::height() const noexcept { return state_ != nullptr ? state_->vi.height() : 0; }
 
 std::int32_t Capture::sensor_fps() const noexcept { return state_ != nullptr ? state_->vi.fps() : 0; }
+
+std::uint32_t Capture::output_width() const noexcept {
+    return state_ != nullptr ? state_->output.width : 0;
+}
+
+std::uint32_t Capture::output_height() const noexcept {
+    return state_ != nullptr ? state_->output.height : 0;
+}
 
 } // namespace cvi::camera
