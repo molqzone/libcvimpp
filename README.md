@@ -183,7 +183,7 @@ Verified on this machine:
 - `cmake --preset host-check` compiles every crate under GCC with
   `-Wall -Wextra -Wpedantic`.
 
-30 tests across seven binaries pass on the board:
+32 tests across seven binaries pass on the board:
 
 | binary | tests | what it pins |
 | --- | ---: | --- |
@@ -191,11 +191,13 @@ Verified on this machine:
 | `cvi_sys_timeout_test` | 3 | the SDK's -1/0 encoding staying out of call sites |
 | `cvi_sys_vb_test` | 3 | repeated floorplans, and that a second live one is refused |
 | `cvi_frame_format_test` | 5 | plane layouts, and that unknown formats stay unknown |
-| `cvi_vi_vi_test` | 4 | probe/open agreement, exposure lock, reopen after close |
+| `cvi_vi_vi_test` | 6 | probe/open agreement, exposure lock **and read-back**, reopen after close |
 | `cvi_vpss_group_test` | 4 | rejected configs, id reuse after destroy, timeout is `nullopt` |
 | `cvi_camera_teardown_test` | 2 | repeated open/close, and a refused encode geometry |
 
-Not done yet: `isp`, `sensor`.
+Not done yet: an IQ tuning surface (`CVI_ISP_IQ_*`); the policy for what belongs
+to which layer, and why the runtime control channel is the application's job, is
+in [`docs/tuning.md`](docs/tuning.md).
 
 ### No module leases above `Sys`
 

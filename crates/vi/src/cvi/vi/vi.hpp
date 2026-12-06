@@ -82,6 +82,16 @@ public:
     /// Lock or release AE/AWB after the stack is up.
     [[nodiscard]] std::expected<void, std::string> set_exposure(const Exposure& exposure) const;
 
+    /// What the device currently holds.
+    ///
+    /// A partial update needs this: a caller that wants to change only the gain
+    /// has to start from the values in the device, not from a copy it has been
+    /// keeping in step by hand. `exposure_us == 0` means AE is automatic -- the
+    /// vendor loop owns the exposure, and the gains in that case are not
+    /// meaningful. White balance follows the same convention: manual gains are
+    /// reported as held, automatic as 1024.
+    [[nodiscard]] std::expected<Exposure, std::string> exposure() const;
+
 private:
     struct State;
 

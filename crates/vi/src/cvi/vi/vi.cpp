@@ -272,6 +272,39 @@ PixelFormat Vi::format() const noexcept {
 
 std::int32_t Vi::fps() const noexcept { return state_ != nullptr ? state_->fps : 0; }
 
+std::expected<Exposure, std::string> Vi::exposure() const {
+    if (state_ == nullptr) {
+        return std::unexpected(std::string{"CVI_ISP_GetExposureAttr: no pipeline"});
+    }
+
+    Exposure out{};
+    ISP_EXPOSURE_ATTR_S ae{};
+    if (auto ok = check_status("CVI_ISP_GetExposureAttr", CVI_ISP_GetExposureAttr(state_->pipe, &ae)); !ok) {
+        return std::unexpected(std::move(ok).error());
+    }
+    if (ae.enOpType == OP_TYPE_MANUAL) {
+        out.exposure_us = ae.stManual.u32ExpTime;
+        out.again = ae.stManual.u32AGain;
+        out.dgain = ae.stManual.u32DGain;
+        out.isp_dgain = ae.stManual.u32ISPDGain;
+    } else {
+        // Automatic: the vendor loop picks the exposure, so there is no number to
+        // report. 0 is the same value `set_exposure` reads as "give AE back".
+        out.exposure_us = 0;
+    }
+
+    ISP_WB_ATTR_S wb{};
+    if (auto ok = check_status("CVI_ISP_GetWBAttr", CVI_ISP_GetWBAttr(state_->pipe, &wb)); !ok) {
+        return std::unexpected(std::move(ok).error());
+    }
+    if (wb.enOpType == OP_TYPE_MANUAL) {
+        out.wb_rgain = wb.stManual.u16Rgain;
+        out.wb_ggain = wb.stManual.u16Grgain;
+        out.wb_bgain = wb.stManual.u16Bgain;
+    }
+    return out;
+}
+
 std::expected<void, std::string> Vi::set_exposure(const Exposure& exposure) const {
     if (state_ == nullptr) {
         return std::unexpected(std::string{"CVI_ISP_SetExposureAttr: no pipeline"});

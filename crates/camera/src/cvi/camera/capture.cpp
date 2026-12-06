@@ -138,6 +138,13 @@ std::expected<void, std::string> Capture::set_exposure(const vi::Exposure& expos
     return state_->vi.set_exposure(exposure);
 }
 
+std::expected<vi::Exposure, std::string> Capture::exposure() const {
+    if (state_ == nullptr) {
+        return std::unexpected(std::string{"Capture::exposure: no pipeline"});
+    }
+    return state_->vi.exposure();
+}
+
 std::expected<Encoder, std::string> Capture::encode(const venc::VideoConfig& config) const {
     if (state_ == nullptr) {
         return std::unexpected(std::string{"Capture::encode: no pipeline"});

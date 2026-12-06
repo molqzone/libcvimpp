@@ -55,5 +55,13 @@ TEST(Camera, EncodeRefusesAGeometryItDoesNotProduce) {
         .format = cvi::PixelFormat::nv21,
     });
     ASSERT_FALSE(wrong) << "a channel fed by a 320x240 group cannot encode 1280x720";
+
+    // The runtime control path a caller would build on: read what the device
+    // holds, change one field, write it back.
+    const auto current = capture->exposure();
+    ASSERT_TRUE(current) << current.error();
+    auto changed = *current;
+    changed.exposure_us = 4000;
+    EXPECT_TRUE(capture->set_exposure(changed)) << "applying a patched exposure";
     EXPECT_NE(wrong.error().find("1280x720"), std::string::npos) << wrong.error();
 }

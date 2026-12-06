@@ -62,6 +62,9 @@ public:
     /// Lock or release AE/AWB after the pipeline is running.
     [[nodiscard]] std::expected<void, std::string> set_exposure(const vi::Exposure& exposure) const;
 
+    /// What the device currently holds; see `Vi::exposure`.
+    [[nodiscard]] std::expected<vi::Exposure, std::string> exposure() const;
+
     /// A VENC channel fed by this pipeline. `config.size` must match `width()` by
     /// `height()`: the channel is fed from this group and cannot encode more than
     /// the group produces.

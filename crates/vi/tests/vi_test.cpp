@@ -100,4 +100,60 @@ TEST(Vi, CanBeOpenedAgainAfterClose) {
     }
 }
 
+TEST(Vi, ExposureReadsBackWhatWasSet) {
+    const auto sys = cvi::Sys::acquire();
+    ASSERT_TRUE(sys) << sys.error();
+    const auto mode = cvi::vi::probe({});
+    ASSERT_TRUE(mode) << mode.error();
+    const auto pools = pools_for(*sys, *mode);
+    ASSERT_TRUE(pools) << pools.error();
+
+    const auto vi = cvi::vi::Vi::open(*sys, *pools, {});
+    ASSERT_TRUE(vi) << vi.error();
+
+    const auto locked = vi->set_exposure({.exposure_us = 5000, .again = 2048, .dgain = 2048, .isp_dgain = 1024});
+    ASSERT_TRUE(locked) << locked.error();
+
+    const auto read = vi->exposure();
+    ASSERT_TRUE(read) << read.error();
+    EXPECT_NE(read->exposure_us, 0U) << "a locked AE reports a number, not auto";
+    // The driver quantises exposure to its line time, so a few percent of slack
+    // is expected; the point of the check is that it is the value that was set,
+    // not the one the caller last sent.
+    EXPECT_NEAR(static_cast<double>(read->exposure_us), 5000.0, 250.0);
+    EXPECT_EQ(read->again, 2048U);
+
+    const auto released = vi->set_exposure({});
+    ASSERT_TRUE(released) << released.error();
+    const auto automatic = vi->exposure();
+    ASSERT_TRUE(automatic) << automatic.error();
+    EXPECT_EQ(automatic->exposure_us, 0U) << "auto is reported as 0, the same value set_exposure reads";
+}
+
+TEST(Vi, WhiteBalanceReadsBackManualGains) {
+    const auto sys = cvi::Sys::acquire();
+    ASSERT_TRUE(sys) << sys.error();
+    const auto mode = cvi::vi::probe({});
+    ASSERT_TRUE(mode) << mode.error();
+    const auto pools = pools_for(*sys, *mode);
+    ASSERT_TRUE(pools) << pools.error();
+
+    const auto vi = cvi::vi::Vi::open(*sys, *pools, {});
+    ASSERT_TRUE(vi) << vi.error();
+
+    ASSERT_TRUE(vi->set_exposure({.wb_rgain = 1200, .wb_ggain = 1024, .wb_bgain = 1400}));
+    const auto held = vi->exposure();
+    ASSERT_TRUE(held) << held.error();
+    EXPECT_EQ(held->wb_rgain, 1200);
+    EXPECT_EQ(held->wb_bgain, 1400);
+
+    // Back to automatic: unit gains, which is also what `set_exposure` reads as
+    // "leave AWB alone".
+    ASSERT_TRUE(vi->set_exposure({}));
+    const auto automatic = vi->exposure();
+    ASSERT_TRUE(automatic) << automatic.error();
+    EXPECT_EQ(automatic->wb_rgain, 1024);
+    EXPECT_EQ(automatic->wb_bgain, 1024);
+}
+
 } // namespace
