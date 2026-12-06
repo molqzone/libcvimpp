@@ -18,6 +18,9 @@ crates/
     src/cvi/vpss/{vpss,group}.hpp
   venc/   cvi_venc    VENC channels, `Encoding` token, `Stream` handle
     src/cvi/venc/{types,venc}.hpp
+  camera/ cvi_camera  the pipeline: SYS, VB, VI, ISP, VPSS, link -- and the
+                      capability that `encode` requires
+    src/cvi/camera/capture.hpp
 cmake/
   cvi.cmake                          the vendor middleware as one `cvi::mpi` target
   crate-utils.cmake                  `crate(NAME .. TYPE ..)` + src/tests/examples discovery
@@ -89,7 +92,8 @@ directory, for two reasons:
 | `Context::Create(ContextConfig)` | `Sys::acquire()` + `VbPools::create()` (VI/ISP move to their own crates) |
 | `Status{int}` + `IsFrameDropped()` | `std::string` with the call name; a dropped frame is `nullopt` |
 | `Capture::Pop(Frame&)` | `vpss::Channel::receive(Timeout)` -> `expected<optional<Frame>>` |
-| `Capture::Create` | `Sys::acquire()` + `VbPools::create()` + `vpss::Group::create()` |
+| `Context::Create`（VI+ISP+VB） | `camera::Capture::open`（SYS+VB+VI+ISP+VPSS+Link） |
+| `Encoder::Create(Context&)` | `Capture::encode(...)` -- the pipeline is the argument |
 | `Encoder::Create` + `Push` + `Consume(cb)` | `venc::VideoChannel::create` + `Encoding::send` + `Channel::receive` -> `Stream` |
 | `EncodedAccessUnitView` (borrowed, callback only) | `Stream` (a handle; the buffer lives while any copy does) |
 | `Encoder::Channel()` | `Channel::sdk_id()` |
@@ -111,6 +115,23 @@ ssh debian@10.42.0.1 'cd /tmp/cvimpp && sudo -n env LD_LIBRARY_PATH=/tmp/cvimpp/
 
 `/dev/cvi-*` is `0600 root:root`, so everything above `CVI_SYS_IsInited()` needs
 root even though the login user is in the `video` group.
+
+End to end, on the board with the application stopped:
+
+```
+$ cvi_camera_capture_frames 3
+pipeline up: 640x480 sensor, 640x480 NV21 at 180 fps
+encoder channel 0
+frame 0 pts 70138667 us, 2 plane(s)
+  stream: 3 pack(s), 120 bytes, pts 70138667 us
+frame 1 pts 70144231 us, 2 plane(s)
+  stream: 1 pack(s), 19 bytes, pts 70144231 us
+frame 2 pts 70149776 us, 2 plane(s)
+  stream: 1 pack(s), 6588 bytes, pts 70149776 us
+```
+
+The frame timestamp and the packet timestamp are the same number: `u64PTS` now
+survives VI -> VPSS -> VENC, which the previous wrapper dropped at the first step.
 
 Measured on the board (2026-12-06, `5.10.4-20241014-4+`, application stopped):
 

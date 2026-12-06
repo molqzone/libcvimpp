@@ -15,6 +15,12 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(cvi)
 include(crate-utils)
 
+if(NOT CVIMPP_HEADERS_ONLY)
+    # Crates that reach the sensor path record DT_NEEDED on the vendor sensor
+    # libraries; their sonames have to resolve when an example is linked.
+    add_link_options("-Wl,-rpath-link,${CVIMPP_MIDDLEWARE_DIR}/lib")
+endif()
+
 option(CVIMPP_BUILD_EXAMPLES "Build each crate's examples" ON)
 option(CVIMPP_HEADERS_ONLY "Use the vendor headers without the target libraries (host compile check)" OFF)
 

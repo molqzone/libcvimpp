@@ -1,6 +1,7 @@
 #include <cvi/venc/venc.hpp>
 
 #include <cvi/frame/sdk.hpp>
+#include <cvi/sys/pipeline.hpp>
 #include <cvi/sys/status.hpp>
 
 #include <algorithm>
@@ -206,6 +207,17 @@ std::expected<Delivery, std::string> Encoding::send(const Frame& frame, Timeout 
 namespace {
 
 [[nodiscard]] std::expected<VENC_CHN, std::string> create_channel(VENC_CHN_ATTR_S& attr) {
+#if !defined(NDEBUG)
+    // The one precondition a wrapper cannot check at run time is the one whose
+    // violation does not return: with no VI/ISP pipeline in this process,
+    // `CVI_VENC_CreateChn` blocked for as long as it was given (75 s, measured).
+    // Debug builds turn that hang into a message; release builds cannot, because
+    // the pipeline may equally well belong to another process.
+    if (!detail::pipeline_up()) {
+        return std::unexpected(std::string{
+            "CVI_VENC_CreateChn: no VI/ISP pipeline in this process; the vendor call would block"});
+    }
+#endif
     CVI_S32 last = CVI_FAILURE;
     for (std::int32_t index = 0; index < VENC_MAX_CHN_NUM; ++index) {
         last = CVI_VENC_CreateChn(index, &attr);

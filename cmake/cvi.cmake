@@ -58,13 +58,21 @@ if(CVIMPP_HEADERS_ONLY)
     return()
 endif()
 
+# Names without a slash become `lib<name>.a`; a relative path is used as is. The
+# three 3rd-party archives are pulled in by `libsample.a`'s ini/cli parsing, which
+# is why they appear only once `camera` starts using the vendor bring-up.
 set(_cvi_names
     sample isp isp_algo ae awb af cvi_bin cvi_bin_isp
-    vi vpss venc vdec vo rgn sys cvi_ive misc gdc raw_dump)
+    vi vpss venc vdec vo rgn sys cvi_ive misc gdc raw_dump json-c
+    3rd/libini.a 3rd/libcli.a)
 
 set(_cvi_archives)
 foreach(_name IN LISTS _cvi_names)
-    set(_path "${CVIMPP_MIDDLEWARE_DIR}/lib/lib${_name}.a")
+    if(_name MATCHES "/")
+        set(_path "${CVIMPP_MIDDLEWARE_DIR}/lib/${_name}")
+    else()
+        set(_path "${CVIMPP_MIDDLEWARE_DIR}/lib/lib${_name}.a")
+    endif()
     if(NOT EXISTS "${_path}")
         message(FATAL_ERROR "CVI archive not found: ${_path}")
     endif()
