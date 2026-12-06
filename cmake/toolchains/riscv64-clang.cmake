@@ -53,6 +53,12 @@ set(_cvimpp_target_libdir "${CVIMPP_TARGET_SYSROOT}/usr/lib/riscv64-linux-gnu")
 set(CMAKE_EXE_LINKER_FLAGS_INIT "-Wl,-rpath-link,${_cvimpp_target_libdir}")
 set(CMAKE_SHARED_LINKER_FLAGS_INIT "-Wl,-rpath-link,${_cvimpp_target_libdir}")
 
+# pkg-config would otherwise read the host's .pc files and hand the target build
+# host paths and host architectures. Point it inside the sysroot.
+set(ENV{PKG_CONFIG_SYSROOT_DIR} "${CVIMPP_TARGET_SYSROOT}")
+set(ENV{PKG_CONFIG_LIBDIR}
+    "${CVIMPP_TARGET_SYSROOT}/usr/lib/riscv64-linux-gnu/pkgconfig:${CVIMPP_TARGET_SYSROOT}/usr/share/pkgconfig")
+
 set(CMAKE_FIND_ROOT_PATH "${CVIMPP_TARGET_SYSROOT}")
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)

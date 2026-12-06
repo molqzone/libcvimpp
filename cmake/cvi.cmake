@@ -18,6 +18,20 @@ include_guard(GLOBAL)
 # A consuming project should not have to know this flag exists: the presets pass
 # it as a cache entry, but `add_subdirectory` users only have the environment the
 # board build already exports.
+# The public headers use C++23 library features that GCC only shipped in 15
+# (std::format). Fail at configure time with the version, instead of two hundred
+# lines into a compile with "format: No such file or directory".
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 15)
+    message(FATAL_ERROR
+        "cvimpp needs GCC 15 or newer (found ${CMAKE_CXX_COMPILER_VERSION}): the "
+        "public headers use <format>")
+endif()
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 17)
+    message(FATAL_ERROR
+        "cvimpp needs Clang 17 or newer (found ${CMAKE_CXX_COMPILER_VERSION}): the "
+        "public headers use <format>")
+endif()
+
 if(NOT CVIMPP_MIDDLEWARE_DIR AND DEFINED ENV{CVIMPP_MIDDLEWARE_DIR})
     set(CVIMPP_MIDDLEWARE_DIR "$ENV{CVIMPP_MIDDLEWARE_DIR}")
 endif()
@@ -94,7 +108,9 @@ target_link_directories(cvi_mpi INTERFACE
 
 # The sensor libraries are DT_NEEDED of the archives that use them, not of this
 # library: `--as-needed` keeps them out of a crate that has no VI code while
-# `-rpath-link` lets the linker resolve them for the ones that do.
+# `-rpath-link` lets the linker resolve them for the ones that do. They are named
+# by absolute path because `-l:name` needs a `-L` that reaches every consumer, and
+# a consumer linking a crate does not inherit this target's link directories.
 target_link_options(cvi_mpi INTERFACE "-Wl,-rpath-link,${CVIMPP_MIDDLEWARE_DIR}/lib")
 
 target_link_libraries(cvi_mpi INTERFACE
@@ -102,8 +118,8 @@ target_link_libraries(cvi_mpi INTERFACE
     ${_cvi_archives}
     "-Wl,--end-group"
     "-Wl,--push-state,--as-needed"
-    "-l:libsns_full.so"
-    "-l:libsns_sc035hgs.so"
+    "${CVIMPP_MIDDLEWARE_DIR}/lib/libsns_full.so"
+    "${CVIMPP_MIDDLEWARE_DIR}/lib/libsns_sc035hgs.so"
     "-Wl,--pop-state"
     atomic
     pthread
