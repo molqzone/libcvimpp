@@ -15,6 +15,13 @@
 
 include_guard(GLOBAL)
 
+# A consuming project should not have to know this flag exists: the presets pass
+# it as a cache entry, but `add_subdirectory` users only have the environment the
+# board build already exports.
+if(NOT CVIMPP_MIDDLEWARE_DIR AND DEFINED ENV{CVIMPP_MIDDLEWARE_DIR})
+    set(CVIMPP_MIDDLEWARE_DIR "$ENV{CVIMPP_MIDDLEWARE_DIR}")
+endif()
+
 if(NOT CVIMPP_MIDDLEWARE_DIR)
     message(FATAL_ERROR
         "CVIMPP_MIDDLEWARE_DIR must point at boards/<board>-sd/middleware")

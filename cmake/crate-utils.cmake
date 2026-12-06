@@ -41,6 +41,10 @@ function(crate)
     endif()
 
     add_library("${ARG_NAME}" "${ARG_TYPE}" ${_sources})
+    # Public headers use C++23 (std::expected, std::format, std::to_underlying),
+    # so the requirement travels with the target instead of relying on the
+    # consuming project's CMAKE_CXX_STANDARD.
+    target_compile_features("${ARG_NAME}" PUBLIC cxx_std_23)
     target_include_directories("${ARG_NAME}" PUBLIC "${_src_dir}")
     target_compile_options("${ARG_NAME}" PRIVATE -Wall -Wextra -Wpedantic)
 

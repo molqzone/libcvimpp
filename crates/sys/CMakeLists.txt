@@ -1,5 +1,5 @@
 crate(
     NAME cvi_sys
-    TYPE SHARED
+    TYPE ${CVIMPP_CRATE_TYPE}
     PRIVATE_DEPS cvi::mpi
 )
