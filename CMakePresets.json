@@ -7,7 +7,7 @@
             "description": "The build that ships. Requires CVIMPP_TARGET_SYSROOT and CVIMPP_MIDDLEWARE_DIR in the environment.",
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/build/board",
-            "toolchainFile": "${sourceDir}/cmake/toolchains/riscv64-clang.cmake",
+            "toolchainFile": "${sourceDir}/cmake/toolchains/riscv64-gcc15.cmake",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release",
                 "CVIMPP_MIDDLEWARE_DIR": "$env{CVIMPP_MIDDLEWARE_DIR}"
