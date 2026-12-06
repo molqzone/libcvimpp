@@ -75,6 +75,10 @@ class Context final
   // re-checking `Ok()` at every use.
   [[nodiscard]] static std::expected<Context, Status> Create(ContextConfig config);
 
+  /// Apply a new manual ISP configuration after the pipeline is running.
+  /// `exposure_us == 0` switches AE/AWB back to the vendor automatic loop.
+  [[nodiscard]] Status SetManualIsp(const ManualIspConfig& manual);
+
   ~Context();
 
   Context(const Context&) = delete;

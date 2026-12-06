@@ -20,6 +20,23 @@ bool ApplyManualIsp(VI_PIPE pipe, const ManualIspConfig& manual)
 {
   if (manual.exposure_us == 0)
   {
+    // Runtime "auto" means handing AE back to the vendor loop.  At start-up
+    // this is also the default, so the call is harmless there.
+    ISP_EXPOSURE_ATTR_S exposure{};
+    if (CVI_ISP_GetExposureAttr(pipe, &exposure) != CVI_SUCCESS)
+    {
+      CVIMPP_ERROR("CVI_ISP_GetExposureAttr failed\n");
+      return false;
+    }
+    exposure.bByPass = CVI_FALSE;
+    exposure.enOpType = OP_TYPE_AUTO;
+    exposure.u8AERunInterval = 1;
+    if (CVI_ISP_SetExposureAttr(pipe, &exposure) != CVI_SUCCESS)
+    {
+      CVIMPP_ERROR("CVI_ISP_SetExposureAttr(auto) failed\n");
+      return false;
+    }
+    CVIMPP_INFO("manual ISP released: AE=auto\n");
     return true;
   }
 
@@ -449,6 +466,15 @@ std::expected<Context, Status> Context::Create(ContextConfig config)
     return std::unexpected(error);
   }
   return context;
+}
+
+Status Context::SetManualIsp(const ManualIspConfig& manual)
+{
+  if (!impl_ || !impl_->state)
+  {
+    return Status(NOT_READY);
+  }
+  return ApplyManualIsp(impl_->state->pipe, manual) ? Status() : Status(NOT_READY);
 }
 
 Context::Context(Context&&) noexcept = default;
