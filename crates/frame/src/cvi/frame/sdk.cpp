@@ -24,7 +24,8 @@ constexpr std::size_t k_max_planes = 3;
 } // namespace
 
 std::expected<Frame, std::string> FrameAccess::adopt(const Sys& sys, const VIDEO_FRAME_INFO_S& info,
-                                                     std::shared_ptr<const void> owner) {
+                                                     std::shared_ptr<const void> owner,
+                                                     std::shared_ptr<const MappingCache> mappings) {
     const VIDEO_FRAME_S& frame = info.stVFrame;
 
     const auto format = format_from_sdk(static_cast<std::uint32_t>(frame.enPixelFormat));
@@ -42,7 +43,7 @@ std::expected<Frame, std::string> FrameAccess::adopt(const Sys& sys, const VIDEO
         return std::unexpected(rejected("zero picture size"));
     }
 
-    Frame result{sys, std::move(owner)};
+    Frame result{sys, std::move(owner), std::move(mappings)};
     result.format_ = *format;
     result.width_ = frame.u32Width;
     result.height_ = frame.u32Height;
@@ -111,8 +112,9 @@ VIDEO_FRAME_INFO_S FrameAccess::to_sdk_info(const Frame& frame) noexcept {
 VIDEO_FRAME_INFO_S to_sdk_info(const Frame& frame) noexcept { return FrameAccess::to_sdk_info(frame); }
 
 std::expected<Frame, std::string> adopt(const Sys& sys, const VIDEO_FRAME_INFO_S& info,
-                                        std::shared_ptr<const void> owner) {
-    return FrameAccess::adopt(sys, info, std::move(owner));
+                                        std::shared_ptr<const void> owner,
+                                        std::shared_ptr<const MappingCache> mappings) {
+    return FrameAccess::adopt(sys, info, std::move(owner), std::move(mappings));
 }
 
 } // namespace cvi::sdk

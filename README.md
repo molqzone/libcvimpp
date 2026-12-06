@@ -10,10 +10,14 @@ The old tree (`src/`, `include/`) is gone from this branch; it is still on
 
 ```
 crates/
-  sys/    cvi_sys     CVI_SYS_Init/Exit, VB floorplan, Ion mapping, Bind
-    src/cvi/sys/{module,status,timeout,sys,vb,ion,bind}.hpp
+  sys/    cvi_sys     CVI_SYS_Init/Exit, VB floorplan, Ion mapping, Bind, MappingCache
+    src/cvi/sys/{module,status,timeout,sys,vb,ion,mapping_cache,bind}.hpp
   frame/  cvi_frame   PIXEL_FORMAT_E, VIDEO_FRAME_S as a value
     src/cvi/frame/{format,frame,sdk}.hpp
+  vpss/   cvi_vpss    VPSS group + channels, aspect/crop fit, frame hand-out
+    src/cvi/vpss/{vpss,group}.hpp
+  venc/   cvi_venc    VENC channels, `Encoding` token, `Stream` handle
+    src/cvi/venc/{types,venc}.hpp
 cmake/
   cvi.cmake                          the vendor middleware as one `cvi::mpi` target
   crate-utils.cmake                  `crate(NAME .. TYPE ..)` + src/tests/examples discovery
@@ -84,7 +88,11 @@ directory, for two reasons:
 | --- | --- |
 | `Context::Create(ContextConfig)` | `Sys::acquire()` + `VbPools::create()` (VI/ISP move to their own crates) |
 | `Status{int}` + `IsFrameDropped()` | `std::string` with the call name; a dropped frame is `nullopt` |
-| `Capture::Pop(Frame&)` | `vpss::Channel::receive(Timeout)` -> `expected<optional<Frame>>` (next crate) |
+| `Capture::Pop(Frame&)` | `vpss::Channel::receive(Timeout)` -> `expected<optional<Frame>>` |
+| `Capture::Create` | `Sys::acquire()` + `VbPools::create()` + `vpss::Group::create()` |
+| `Encoder::Create` + `Push` + `Consume(cb)` | `venc::VideoChannel::create` + `Encoding::send` + `Channel::receive` -> `Stream` |
+| `EncodedAccessUnitView` (borrowed, callback only) | `Stream` (a handle; the buffer lives while any copy does) |
+| `Encoder::Channel()` | `Channel::sdk_id()` |
 | `Frame` (move-only, borrow slot) | `Frame` (shared handle, per-plane phys/stride/length) |
 | `Frame::Data()` + `Length()` | `Frame::planes()`; `Length()` no longer implies contiguity |
 | nothing | `FrameMeta::pts_us` (`u64PTS`), `time_ref`, and `SdkExtras` for the fields the SDK round-trips |
@@ -106,5 +114,13 @@ Verified on this machine:
 - `cmake --preset host-check` compiles every crate under GCC with
   `-Wall -Wextra -Wpedantic`.
 
-Not done yet: `vpss`, `venc`, `camera`, `vi`, `isp`, `sensor`; `tests/` needs a
-cross-built GTest (the hook in `crate-utils.cmake` fires when it appears).
+Not done yet: `camera`, `vi`, `isp`, `sensor`; `tests/` needs a cross-built
+GTest (the hook in `crate-utils.cmake` fires when it appears).
+
+### No module leases above `Sys`
+
+`CVI_VPSS_Init` does not exist on this release, and `CVI_VENC_Init` is not
+exported by `libvenc.a` at all (`nm` shows no such symbol). So there is no
+`Vpss` or `Venc` module handle: groups and channels take a `Sys` directly.
+`Sys` is the only module with an Init/Deinit pair here, and it is reference
+counted.

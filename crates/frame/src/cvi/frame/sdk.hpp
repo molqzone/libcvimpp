@@ -4,6 +4,7 @@
 // Includes vendor headers; user code includes `frame.hpp` instead.
 
 #include <cvi/frame/frame.hpp>
+#include <cvi/sys/mapping_cache.hpp>
 #include <cvi/sys/sys.hpp>
 
 #include <cstdint>
@@ -19,7 +20,8 @@ namespace cvi::sdk {
 class FrameAccess {
 public:
     [[nodiscard]] static std::expected<Frame, std::string>
-        adopt(const Sys& sys, const VIDEO_FRAME_INFO_S& info, std::shared_ptr<const void> owner);
+        adopt(const Sys& sys, const VIDEO_FRAME_INFO_S& info, std::shared_ptr<const void> owner,
+              std::shared_ptr<const MappingCache> mappings = nullptr);
 
     [[nodiscard]] static VIDEO_FRAME_INFO_S to_sdk_info(const Frame& frame) noexcept;
 };
@@ -30,6 +32,7 @@ public:
 /// A frame a module handed out. `owner` returns it to the module (e.g.
 /// `CVI_VPSS_ReleaseChnFrame`) when the last copy of the frame is gone.
 [[nodiscard]] std::expected<Frame, std::string>
-    adopt(const Sys& sys, const VIDEO_FRAME_INFO_S& info, std::shared_ptr<const void> owner);
+    adopt(const Sys& sys, const VIDEO_FRAME_INFO_S& info, std::shared_ptr<const void> owner,
+          std::shared_ptr<const MappingCache> mappings = nullptr);
 
 } // namespace cvi::sdk

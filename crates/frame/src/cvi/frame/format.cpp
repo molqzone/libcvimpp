@@ -17,12 +17,12 @@ constexpr std::array<std::pair<PixelFormat, std::uint32_t>, 4> k_format_codes{{
 
 // Plain arrays rather than `std::array`: the span conversion is the same and
 // the initializer stays readable.
-constexpr PlaneSpec k_rgb888[]{24, 1};
-constexpr PlaneSpec k_yuv400[]{8, 1};
-constexpr PlaneSpec k_nv21[]{{8, 1}, {8, 2}};
-constexpr PlaneSpec k_nv12[]{{8, 1}, {8, 2}};
-constexpr PlaneSpec k_yuv420_planar[]{{8, 1}, {8, 2}, {8, 2}};
-constexpr PlaneSpec k_yuyv[]{16, 1};
+constexpr PlaneSpec k_rgb888[]{PlaneSpec{24, 1}};
+constexpr PlaneSpec k_yuv400[]{PlaneSpec{8, 1}};
+constexpr PlaneSpec k_nv21[]{PlaneSpec{8, 1}, PlaneSpec{8, 2}};
+constexpr PlaneSpec k_nv12[]{PlaneSpec{8, 1}, PlaneSpec{8, 2}};
+constexpr PlaneSpec k_yuv420_planar[]{PlaneSpec{8, 1}, PlaneSpec{8, 2}, PlaneSpec{8, 2}};
+constexpr PlaneSpec k_yuyv[]{PlaneSpec{16, 1}};
 
 } // namespace
 

@@ -10,9 +10,7 @@
 namespace cvi::detail {
 
 struct Mapping {
-    Mapping(PhysAddr phys_in, void* base_in, std::uint32_t size_in, const Sys& sys_in,
-            std::shared_ptr<const void> owner_in)
-        : phys{phys_in}, base{base_in}, size{size_in}, sys{sys_in}, owner{std::move(owner_in)} {}
+    Mapping(PhysAddr phys_in, void* base_in, std::uint32_t size_in) : phys{phys_in}, base{base_in}, size{size_in} {}
 
     Mapping(const Mapping&) = delete;
     Mapping& operator=(const Mapping&) = delete;
@@ -26,30 +24,20 @@ struct Mapping {
     PhysAddr phys;
     void* base;
     std::uint32_t size;
-    Sys sys;                            // SYS outlives the mapping
-    std::shared_ptr<const void> owner;  // keeps the physical memory allocated
 };
 
-namespace {
-
-[[nodiscard]] std::string mmap_failed(PhysAddr phys, std::uint32_t size) {
-    return std::format("CVI_SYS_Mmap: NULL for 0x{:X}+0x{:X}", std::to_underlying(phys), size);
-}
-
-} // namespace
-
-std::expected<std::shared_ptr<const Mapping>, std::string> map_physical(const Sys& sys, PhysAddr phys,
-                                                                        std::uint32_t size, Caching caching,
-                                                                        std::shared_ptr<const void> owner) {
+std::expected<std::shared_ptr<const Mapping>, std::string> map_physical(const Sys& /*sys*/, PhysAddr phys,
+                                                                        std::uint32_t size, Caching caching) {
     if (size == 0) {
-        return std::unexpected(mmap_failed(phys, size));
+        return std::unexpected(std::format("CVI_SYS_Mmap: zero-length mapping at 0x{:X}", std::to_underlying(phys)));
     }
     void* const base = caching == Caching::cached ? CVI_SYS_MmapCache(std::to_underlying(phys), size)
                                                   : CVI_SYS_Mmap(std::to_underlying(phys), size);
     if (base == nullptr) {
-        return std::unexpected(mmap_failed(phys, size));
+        return std::unexpected(
+            std::format("CVI_SYS_Mmap: NULL for 0x{:X}+0x{:X}", std::to_underlying(phys), size));
     }
-    return std::make_shared<const Mapping>(phys, base, size, sys, std::move(owner));
+    return std::make_shared<const Mapping>(phys, base, size);
 }
 
 std::uint64_t mapping_phys(const Mapping& mapping) noexcept { return std::to_underlying(mapping.phys); }

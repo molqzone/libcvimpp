@@ -2,6 +2,7 @@
 
 #include <cvi/frame/format.hpp>
 #include <cvi/sys/ion.hpp>
+#include <cvi/sys/mapping_cache.hpp>
 #include <cvi/sys/sys.hpp>
 
 #include <array>
@@ -69,11 +70,25 @@ public:
     }
 
     /// CPU views of the planes, one per plane.
+    ///
+    /// A cached view goes through the producing channel's `MappingCache` when
+    /// the frame has one, so a recycled block is mapped once and only its cache
+    /// range is invalidated per frame.
     template <Caching V>
     [[nodiscard]] std::expected<std::vector<IonBuffer<V>>, std::string> map_planes() const {
         std::vector<IonBuffer<V>> views;
         views.reserve(plane_count_);
         for (const Plane& plane : planes()) {
+            if constexpr (V == Caching::cached) {
+                if (mappings_ != nullptr) {
+                    auto mapped = mappings_->cached(sys_, plane.phys, plane.bytes, owner_);
+                    if (!mapped) {
+                        return std::unexpected(std::move(mapped).error());
+                    }
+                    views.push_back(std::move(*mapped));
+                    continue;
+                }
+            }
             auto mapped = IonBuffer<V>::map(sys_, plane.phys, plane.bytes, owner_);
             if (!mapped) {
                 return std::unexpected(std::move(mapped).error());
@@ -100,7 +115,8 @@ private:
         std::uint64_t private_data = 0;
     };
 
-    Frame(Sys sys, std::shared_ptr<const void> owner) : sys_{std::move(sys)}, owner_{std::move(owner)} {}
+    Frame(Sys sys, std::shared_ptr<const void> owner, std::shared_ptr<const MappingCache> mappings)
+        : sys_{std::move(sys)}, owner_{std::move(owner)}, mappings_{std::move(mappings)} {}
 
     Sys sys_; // keeps SYS up for `map_planes`
     PixelFormat format_ = PixelFormat::rgb888;
@@ -110,7 +126,8 @@ private:
     std::uint8_t plane_count_ = 0;
     FrameMeta meta_;
     SdkExtras sdk_;
-    std::shared_ptr<const void> owner_; // returns a lent frame to its module
+    std::shared_ptr<const void> owner_;             // returns a lent frame to its module
+    std::shared_ptr<const MappingCache> mappings_; // reusable mappings of the producer
 };
 
 } // namespace cvi
