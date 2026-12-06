@@ -1,8 +1,7 @@
 #include <cvi/sys/ion.hpp>
 #include <cvi/sys/status.hpp>
 
-#include <array>
-#include <cstdio>
+#include <format>
 #include <string>
 #include <utility>
 
@@ -33,15 +32,8 @@ struct Mapping {
 
 namespace {
 
-[[nodiscard]] std::string describe_range(PhysAddr phys, std::uint32_t size) {
-    std::array<char, 48> buffer{};
-    const int written = std::snprintf(buffer.data(), buffer.size(), "0x%llX+0x%X",
-                                      static_cast<unsigned long long>(std::to_underlying(phys)), size);
-    return std::string{buffer.data(), written > 0 ? static_cast<std::size_t>(written) : 0U};
-}
-
 [[nodiscard]] std::string mmap_failed(PhysAddr phys, std::uint32_t size) {
-    return "CVI_SYS_Mmap: NULL for " + describe_range(phys, size);
+    return std::format("CVI_SYS_Mmap: NULL for 0x{:X}+0x{:X}", std::to_underlying(phys), size);
 }
 
 } // namespace

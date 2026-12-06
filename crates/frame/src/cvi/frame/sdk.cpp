@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <expected>
+#include <format>
 #include <memory>
 #include <string>
 #include <utility>
@@ -16,8 +17,8 @@ namespace {
 
 constexpr std::size_t k_max_planes = 3;
 
-[[nodiscard]] std::string call_failed(std::string_view call, std::string_view detail) {
-    return std::string{call} + ": " + std::string{detail};
+[[nodiscard]] std::string rejected(std::string_view detail) {
+    return std::format("VIDEO_FRAME_S: {}", detail);
 }
 
 } // namespace
@@ -28,17 +29,17 @@ std::expected<Frame, std::string> FrameAccess::adopt(const Sys& sys, const VIDEO
 
     const auto format = format_from_sdk(static_cast<std::uint32_t>(frame.enPixelFormat));
     if (!format) {
-        return std::unexpected(call_failed("VIDEO_FRAME_S", "pixel format this build does not name"));
+        return std::unexpected(rejected("pixel format this build does not name"));
     }
     const auto specs = planes_of(*format);
     if (!specs || specs->empty()) {
-        return std::unexpected(call_failed("VIDEO_FRAME_S", "no layout for " + std::string{to_string(*format)}));
+        return std::unexpected(rejected(std::format("no layout for {}", to_string(*format))));
     }
     if (specs->size() > k_max_planes) {
-        return std::unexpected(call_failed("VIDEO_FRAME_S", "more planes than the SDK struct carries"));
+        return std::unexpected(rejected("more planes than the SDK struct carries"));
     }
     if (frame.u32Width == 0 || frame.u32Height == 0) {
-        return std::unexpected(call_failed("VIDEO_FRAME_S", "zero picture size"));
+        return std::unexpected(rejected("zero picture size"));
     }
 
     Frame result{sys, std::move(owner)};
@@ -56,8 +57,7 @@ std::expected<Frame, std::string> FrameAccess::adopt(const Sys& sys, const VIDEO
             // A plane the struct claims without memory behind it: the frame is
             // not describable, and returning a half-filled one would push the
             // problem into every consumer.
-            return std::unexpected(call_failed("VIDEO_FRAME_S",
-                                               "plane " + std::to_string(index) + " has no memory"));
+            return std::unexpected(rejected(std::format("plane {} has no memory", index)));
         }
         result.planes_[index] = Plane{
             .phys = PhysAddr{phys},

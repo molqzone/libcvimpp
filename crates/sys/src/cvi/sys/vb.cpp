@@ -1,6 +1,7 @@
 #include <cvi/sys/status.hpp>
 #include <cvi/sys/vb.hpp>
 
+#include <format>
 #include <string>
 #include <utility>
 #include <vector>
@@ -37,8 +38,8 @@ std::expected<VbPools, std::string> VbPools::create(const Sys& sys, std::span<co
         return std::unexpected(std::string{"CVI_VB_SetConfig: empty floorplan"});
     }
     if (pools.size() > max_pools) {
-        return std::unexpected("CVI_VB_SetConfig: floorplan of " + std::to_string(pools.size()) +
-                               " pools (allowed: 1.." + std::to_string(max_pools) + ")");
+        return std::unexpected(std::format("CVI_VB_SetConfig: floorplan of {} pools (allowed: 1..{})",
+                                          pools.size(), max_pools));
     }
 
     VB_CONFIG_S config{};

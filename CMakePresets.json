@@ -1,0 +1,34 @@
+{
+    "version": 6,
+    "configurePresets": [
+        {
+            "name": "board",
+            "displayName": "Board (clang, riscv64-linux-gnu, board rootfs)",
+            "description": "The build that ships. Requires CVIMPP_TARGET_SYSROOT and CVIMPP_MIDDLEWARE_DIR in the environment.",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/board",
+            "toolchainFile": "${sourceDir}/cmake/toolchains/riscv64-clang.cmake",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "CVIMPP_MIDDLEWARE_DIR": "$env{CVIMPP_MIDDLEWARE_DIR}"
+            }
+        },
+        {
+            "name": "host-check",
+            "displayName": "Host compile check (headers only, no vendor libraries)",
+            "description": "Compiles every crate and example source for the host, against the vendor headers, without linking the target archives.",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/host",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CVIMPP_MIDDLEWARE_DIR": "$env{CVIMPP_MIDDLEWARE_DIR}",
+                "CVIMPP_HEADERS_ONLY": "ON",
+                "CVIMPP_BUILD_EXAMPLES": "OFF"
+            }
+        }
+    ],
+    "buildPresets": [
+        { "name": "board", "configurePreset": "board" },
+        { "name": "host-check", "configurePreset": "host-check" }
+    ]
+}

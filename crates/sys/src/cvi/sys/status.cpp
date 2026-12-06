@@ -1,8 +1,8 @@
 #include <cvi/sys/module.hpp>
 #include <cvi/sys/status.hpp>
 
-#include <array>
 #include <cstdio>
+#include <format>
 #include <string>
 
 namespace cvi {
@@ -12,18 +12,6 @@ namespace {
 // `CVI_DEF_ERR` lays the word out as
 //   31..30 tag | 29..16 app (0 on this release) | 15..8 module | 7..5 level | 12..0 errno
 constexpr std::uint32_t k_def_err_tag = 0xC0000000U;
-
-[[nodiscard]] std::string hex8(std::uint32_t value) {
-    std::array<char, 11> buffer{};
-    const int written = std::snprintf(buffer.data(), buffer.size(), "0x%08X", value);
-    return std::string{buffer.data(), written > 0 ? static_cast<std::size_t>(written) : 0U};
-}
-
-[[nodiscard]] std::string hex2(std::uint8_t value) {
-    std::array<char, 5> buffer{};
-    const int written = std::snprintf(buffer.data(), buffer.size(), "0x%02X", value);
-    return std::string{buffer.data(), written > 0 ? static_cast<std::size_t>(written) : 0U};
-}
 
 [[nodiscard]] std::string_view errno_name(std::uint16_t id) noexcept {
     switch (static_cast<Errno>(id)) {
@@ -69,27 +57,16 @@ std::string describe_status(std::int32_t status) {
     if ((code.word & k_def_err_tag) != k_def_err_tag) {
         // A bare `-1` from a driver ioctl, or a positive MPI value: there is no
         // module or errno to decode, so say exactly that instead of inventing one.
-        return "bare status " + std::to_string(status);
+        return std::format("bare status {}", status);
     }
 
-    std::string out;
-    if (const auto module = module_from_sdk(code.module)) {
-        out += to_string(*module);
-    } else {
-        out += "CVI_ID_?";
-    }
-    out += '/';
-    out += hex2(code.level);
-    out += ' ';
-    out += errno_name(code.errno_);
-    out += " (";
-    out += hex8(code.word);
-    out += ')';
-    return out;
+    const auto module = module_from_sdk(code.module);
+    return std::format("{}/0x{:02X} {} (0x{:08X})", module ? to_string(*module) : std::string_view{"CVI_ID_?"},
+                       code.level, errno_name(code.errno_), code.word);
 }
 
 std::string call_failed(std::string_view call, std::int32_t status) {
-    return std::string{call} + ": " + describe_status(status);
+    return std::format("{}: {}", call, describe_status(status));
 }
 
 std::expected<void, std::string> check_status(std::string_view call, std::int32_t status) {
