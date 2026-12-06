@@ -19,3 +19,9 @@ option(CVIMPP_BUILD_EXAMPLES "Build each crate's examples" ON)
 option(CVIMPP_HEADERS_ONLY "Use the vendor headers without the target libraries (host compile check)" OFF)
 
 add_subdirectory(crates)
+
+# Diagnostics live outside the crate model: they link the vendor headers
+# directly, which no crate is allowed to expose.
+add_executable(cvi_probe tools/probe.cpp)
+target_link_libraries(cvi_probe PRIVATE cvi_sys cvi_frame cvi_vpss cvi_venc cvi::mpi)
+target_compile_options(cvi_probe PRIVATE -Wall -Wextra -Wpedantic)

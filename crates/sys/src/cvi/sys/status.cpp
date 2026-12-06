@@ -3,6 +3,7 @@
 
 #include <cstdio>
 #include <format>
+#include <utility>
 #include <string>
 
 namespace cvi {
@@ -54,10 +55,15 @@ StatusCode decode_status(std::int32_t status) noexcept {
 
 std::string describe_status(std::int32_t status) {
     const StatusCode code = decode_status(status);
-    if ((code.word & k_def_err_tag) != k_def_err_tag) {
-        // A bare `-1` from a driver ioctl, or a positive MPI value: there is no
-        // module or errno to decode, so say exactly that instead of inventing one.
-        return std::format("bare status {}", status);
+    // A packed word has the tag, a module this build names, and a nonzero errno.
+    // Everything else is a bare value. The tag alone is not enough: VENC answers
+    // an unknown channel with `-1`, whose word is 0xFFFFFFFF -- tag bits set, and
+    // decode into "module 255, level 7, errno 8191" if the other fields are not
+    // checked (measured on the board).
+    const bool packed = (code.word & k_def_err_tag) == k_def_err_tag &&
+                        code.module <= std::to_underlying(Module::butt) && code.errno_ != 0;
+    if (!packed) {
+        return status == 0 ? std::string{"success"} : std::format("bare status {}", status);
     }
 
     const auto module = module_from_sdk(code.module);

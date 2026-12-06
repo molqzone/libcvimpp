@@ -99,6 +99,24 @@ directory, for two reasons:
 | `CVIMPP_LOG_LEVEL` macros | `status.cpp` only; a library with no sink |
 | `CVI_SYS_Bind` + a `vi_bound` bool | `Link` handle with a process registry |
 
+## On the board
+
+```
+python3 - <<'SH'
+tar cf - -C build/board lib bin/cvi_probe bin/cvi_frame_frame_layout | \
+  ssh debian@10.42.0.1 'rm -rf /tmp/cvimpp && mkdir -p /tmp/cvimpp && tar xf - -C /tmp/cvimpp'
+SH
+ssh debian@10.42.0.1 'cd /tmp/cvimpp && sudo -n env LD_LIBRARY_PATH=/tmp/cvimpp/lib ./bin/cvi_probe'
+```
+
+`/dev/cvi-*` is `0600 root:root`, so everything above `CVI_SYS_IsInited()` needs
+root even though the login user is in the `video` group.
+
+`cvi_probe` is read-only on purpose: it is safe to run while the application owns
+the pipeline. Anything that calls `Sys::acquire()`, `VbPools::create()` or
+creates a group/channel is not -- `CVI_VB_*` is a kernel-global floorplan, and
+tearing it down stops every camera in the system.
+
 ## Status
 
 Verified on this machine:
