@@ -468,6 +468,41 @@ std::expected<Context, Status> Context::Create(ContextConfig config)
   return context;
 }
 
+std::expected<ManualIspConfig, Status> Context::GetManualIsp() const
+{
+  if (!impl_ || !impl_->state)
+  {
+    return std::unexpected(Status(NOT_READY));
+  }
+
+  ManualIspConfig manual{};
+  ISP_EXPOSURE_ATTR_S exposure{};
+  if (CVI_ISP_GetExposureAttr(impl_->state->pipe, &exposure) != CVI_SUCCESS)
+  {
+    return std::unexpected(Status(NOT_READY));
+  }
+  if (exposure.enOpType == OP_TYPE_MANUAL)
+  {
+    manual.exposure_us = exposure.stManual.u32ExpTime;
+    manual.again = exposure.stManual.u32AGain;
+    manual.dgain = exposure.stManual.u32DGain;
+    manual.isp_dgain = exposure.stManual.u32ISPDGain;
+  }
+
+  ISP_WB_ATTR_S wb{};
+  if (CVI_ISP_GetWBAttr(impl_->state->pipe, &wb) != CVI_SUCCESS)
+  {
+    return std::unexpected(Status(NOT_READY));
+  }
+  if (wb.enOpType == OP_TYPE_MANUAL)
+  {
+    manual.wb_rgain = wb.stManual.u16Rgain;
+    manual.wb_ggain = wb.stManual.u16Grgain;
+    manual.wb_bgain = wb.stManual.u16Bgain;
+  }
+  return manual;
+}
+
 Status Context::SetManualIsp(const ManualIspConfig& manual)
 {
   if (!impl_ || !impl_->state)

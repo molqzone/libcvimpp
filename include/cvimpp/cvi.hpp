@@ -79,6 +79,12 @@ class Context final
   /// `exposure_us == 0` switches AE/AWB back to the vendor automatic loop.
   [[nodiscard]] Status SetManualIsp(const ManualIspConfig& manual);
 
+  /// What the device currently holds, in the same convention as
+  /// `SetManualIsp`: `exposure_us == 0` means AE is automatic, and white
+  /// balance reads back as unity gains when it is.  A caller that applies a
+  /// partial update has to start from here rather than from its own copy.
+  [[nodiscard]] std::expected<ManualIspConfig, Status> GetManualIsp() const;
+
   ~Context();
 
   Context(const Context&) = delete;
