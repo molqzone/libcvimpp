@@ -42,6 +42,15 @@ constexpr std::size_t k_max_packs = 8;
     return is_errno(status, std::to_underlying(Module::venc), Errno::buf_full);
 }
 
+/// The encoder's frame-rate control rejected this frame.
+///
+/// A 180 fps source feeding a 30 fps channel is not an error: the FRC is what
+/// turns one into the other, and the SDK reports it as a status word rather than
+/// by accepting and dropping. The previous wrapper had this as `IsFrameDropped()`.
+[[nodiscard]] bool rate_limited(CVI_S32 status) noexcept {
+    return status == static_cast<CVI_S32>(CVI_ERR_VENC_FRC_NO_ENC);
+}
+
 } // namespace
 
 namespace detail {
@@ -199,6 +208,9 @@ std::expected<Delivery, std::string> Encoding::send(const Frame& frame, Timeout 
     if (status != CVI_SUCCESS) {
         if (queue_full(status)) {
             return Delivery::queue_full;
+        }
+        if (rate_limited(status)) {
+            return Delivery::rate_limited;
         }
         return std::unexpected(call_failed("CVI_VENC_SendFrame", status));
     }

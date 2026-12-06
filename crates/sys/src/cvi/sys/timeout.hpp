@@ -39,6 +39,9 @@ private:
 enum class Delivery : std::uint8_t {
     accepted,
     queue_full,
+    /// The channel's frame-rate control decided this frame is not encoded, which
+    /// is the normal outcome when the source runs faster than the encoder.
+    rate_limited,
 };
 
 } // namespace cvi
