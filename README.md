@@ -1,60 +1,83 @@
-# libcvimpp
+# libcvimpp, libaxera style
 
-A small C++23 RAII wrapper around the CVI MPI on the SG200x (MaixCAM), covering
-the capture path (VI -> VPSS) and the encoder path (VENC, H.264/H.265/JPEG).
+A refactor branch: the same CVI MPI on the SG200x, wrapped the way
+[libaxera](https://github.com/Blackjack200/libaxera) wraps the AX650 MSP SDK.
 
-The public header `include/cvimpp/cvi.hpp` depends only on the C++ standard
-library: the CVI middleware headers are never exposed to consumers.
+The old tree (`src/`, `include/`) is gone from this branch; it is still on
+`main` in [`libcvimpp`](https://github.com/). `git diff main` is the whole
+comparison.
 
-## Building
-
-The middleware is prebuilt and lives in the image build cache, so the build
-needs the path to that directory:
+## Layout
 
 ```
-cmake -S . -B build -DCVIMPP_MIDDLEWARE_DIR=<...>/boards/<board>/middleware
-cmake --build build
+crates/
+  sys/    cvi_sys     CVI_SYS_Init/Exit, VB floorplan, Ion mapping, Bind
+    src/cvi/sys/{module,status,timeout,sys,vb,ion,bind}.hpp
+  frame/  cvi_frame   PIXEL_FORMAT_E, VIDEO_FRAME_S as a value
+    src/cvi/frame/{format,frame,sdk}.hpp
+cmake/
+  cvi.cmake         the vendor middleware as one `cvi::mpi` target
+  crate-utils.cmake `crate(NAME .. TYPE ..)` with src/tests/examples discovery
 ```
 
-The CVI archives are mutually recursive, so the target links them inside one
-`--start-group` together with `atomic pthread dl m`.
+Headers are public by convention: `crates/<c>/src/**` is the crate body, and a
+consumer writes `#include <cvi/sys/vb.hpp>`. Vendor headers appear only in
+`sdk.hpp` (interop) and in `.cpp` files.
 
-## Design
+## The six rules this follows
 
-`Context`, `Capture` and `Encoder` keep their vendor state behind pimpl, so the
-public header never names a CVI type.
+1. **State is a shared handle, not a pimpl.** `Sys`, `VbPools`, `IonBuffer`,
+   `Link`, `Frame` are `shared_ptr<const State>`-backed, copyable, and there is
+   no move constructor, so no handle is ever empty.
+2. **A factory is `std::expected<T, std::string>`.** `Sys::acquire`,
+   `VbPools::create`, `Link::create` either produce a working object or an
+   error. Nothing is half-built.
+3. **Errors carry the call.** `check_status("CVI_VB_Init", rc)` renders
+   `CVI_VB_Init: CVI_ID_SYS/0x04 EN_ERR_SYS_NOTREADY (0xC0028010)` -- the packed
+   `CVI_DEF_ERR` word decoded in exactly one place (`status.cpp`).
+4. **Invalid states cannot be built.** `Partition` has no analogue yet, but
+   `Timeout` only exists as `forever()`/`poll()`/`after()`, `PixelFormat` is
+   parsed through `format_from_sdk`, and `Frame` can only come from `sdk::adopt`.
+5. **Caching is part of the type.** `IonBuffer<Caching::cached>` has
+   `flush()`/`invalidate()`; `IonBuffer<Caching::uncached>` does not compile if
+   you call them.
+6. **Doc comments carry the hardware.** The VB floorplan's two-pool constraint,
+   why `CVI_VB_GetBlock` is not wrapped, why `Frame` keeps `u64PTS`.
 
-`Frame` is a value handle instead: it carries the mapped pointer and the frame
-geometry inline, and points at a borrow slot owned by the VPSS resource that
-produced it. Popping or releasing a frame therefore allocates nothing and
-touches no refcount. The slot array is bounded by the VPSS channel depth
-(`CaptureConfig::depth`, at most 8).
+## Old API -> new API
 
-VPSS recycles its output buffers from the common VB pool, so a channel hands out
-the same few physical blocks over and over. The resource maps each block once
-and keeps the mapping, invalidating the cache range per frame instead of doing
-an `mmap`/`munmap` pair per frame.
+| old | new |
+| --- | --- |
+| `Context::Create(ContextConfig)` | `Sys::acquire()` + `VbPools::create()` (VI/ISP move to their own crates) |
+| `Status{int}` + `IsFrameDropped()` | `std::string` with the call name; a dropped frame is `nullopt` |
+| `Capture::Pop(Frame&)` | `vpss::Channel::receive(Timeout)` -> `expected<optional<Frame>>` (next crate) |
+| `Frame` (move-only, borrow slot) | `Frame` (shared handle, per-plane phys/stride/length) |
+| `Frame::Data()` + `Length()` | `Frame::planes()`; `Length()` no longer implies contiguity |
+| nothing | `FrameMeta::pts_us` (`u64PTS`), `time_ref`, and `SdkExtras` for the fields the SDK round-trips |
+| `CVIMPP_LOG_LEVEL` macros | `status.cpp` only; a library with no sink |
+| `CVI_SYS_Bind` + a `vi_bound` bool | `Link` handle with a process registry |
 
-The consequence is a lifetime contract: a frame must be released before the
-`Capture` (or `Encoder`) that produced it is destroyed.
+## Status
 
-Construction cannot half-succeed: `Context`, `Capture` and `Encoder` are built
-through `Create()` and return `std::expected<T, Status>`, so an object that
-exists is an object that works. There is no `Ok()`/`Result()` pair to re-check
-at every use, and a failure never leaves a partially initialized pipeline
-behind. (The C++23 requirement comes from `std::expected`.)
+Verified on this machine:
 
-Logging is a compile-time level rather than a dependency: `CVIMPP_INFO` /
-`CVIMPP_WARN` / `CVIMPP_ERROR` write to `stderr`, the literal format is checked by
-`-Wformat`, and `CVIMPP_LOG_LEVEL` removes the calls entirely in a quiet build.
-The library owns no sink and exposes no logging API from its header; the host
-process decides where `stderr` goes.
+- host compile check, GCC 16.2.1: `-DCVIMPP_HEADERS_ONLY=ON -DCVIMPP_BUILD_EXAMPLES=OFF`
+  builds both libraries clean under `-Wall -Wextra -Wpedantic`;
+- board cross build, `riscv64-linux-gnu-g++` 12.2.0 from the Buildroot
+  toolchain: both `.so`s and both examples link against the vendor archives,
+  with no vendor `.so` in `DT_NEEDED`;
+- `cvi_frame_frame_layout` runs under `qemu-riscv64-static` and prints the
+  per-plane layout;
+- `cvi_sys_vb_layout` reaches `CVI_SYS_Init` and reports the missing
+  `/dev/cvi-base` as `CVI_SYS_Init: CVI_ID_SYS/0x04 EN_ERR_SYS_NOTREADY (0xC0028010)`,
+  which is the decoder checked against a real vendor status word.
 
-`Status` reports the failures the middleware returns: `Create()` uses it for
-initialization, and `Pop()` / `Push()` / `Consume()` use it for the per-frame
-errors that are recoverable. Allocation failure is not one of them; construction
-throws `std::bad_alloc` like any other type that uses the standard library.
+Not done yet: `vpss`, `venc`, `camera`, `vi`, `isp`, `sensor`; `tests/` needs a
+cross-built GTest (the hook in `crate-utils.cmake` fires when it appears).
 
-## License
+## One toolchain constraint worth knowing
 
-Apache-2.0, see `LICENSE`.
+The board toolchain is GCC 12.2, and its libstdc++ ships `<expected>` but **not**
+`<format>`. libaxera's error strings use `std::format` everywhere; this tree
+therefore builds them by concatenation, which compiles on both 12.2 and the host
+GCC 16. Dropping that constraint means upgrading the cross toolchain first.
