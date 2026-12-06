@@ -121,6 +121,7 @@ Endpoint Channel::endpoint() const noexcept {
         .module = Module::venc,
         .device = 0,
         .channel = sdk_id(),
+        .keep = {},
     };
 }
 
@@ -213,7 +214,7 @@ namespace {
     // `CVI_VENC_CreateChn` blocked for as long as it was given (75 s, measured).
     // Debug builds turn that hang into a message; release builds cannot, because
     // the pipeline may equally well belong to another process.
-    if (!detail::pipeline_up()) {
+    if (!cvi::detail::pipeline_up()) {
         return std::unexpected(std::string{
             "CVI_VENC_CreateChn: no VI/ISP pipeline in this process; the vendor call would block"});
     }

@@ -27,7 +27,9 @@ option(CVIMPP_HEADERS_ONLY "Use the vendor headers without the target libraries 
 add_subdirectory(crates)
 
 # Diagnostics live outside the crate model: they link the vendor headers
-# directly, which no crate is allowed to expose.
+# directly, which no crate is allowed to expose. They are executables, so they
+# need the real libraries and do not exist in the headers-only check.
+if(NOT CVIMPP_HEADERS_ONLY)
 add_executable(cvi_probe tools/probe.cpp)
 target_link_libraries(cvi_probe PRIVATE cvi_sys cvi_frame cvi_vpss cvi_venc cvi::mpi)
 target_compile_options(cvi_probe PRIVATE -Wall -Wextra -Wpedantic)
@@ -35,3 +37,4 @@ target_compile_options(cvi_probe PRIVATE -Wall -Wextra -Wpedantic)
 add_executable(cvi_venc_try tools/venc_try.cpp)
 target_link_libraries(cvi_venc_try PRIVATE cvi_sys cvi_venc cvi::mpi)
 target_compile_options(cvi_venc_try PRIVATE -Wall -Wextra -Wpedantic)
+endif()

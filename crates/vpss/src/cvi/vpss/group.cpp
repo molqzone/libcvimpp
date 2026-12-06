@@ -242,6 +242,7 @@ Endpoint Group::endpoint(std::size_t index) const noexcept {
         .module = Module::vpss,
         .device = sdk_id(),
         .channel = static_cast<std::int32_t>(index),
+        .keep = state_,
     };
 }
 
@@ -253,6 +254,7 @@ Endpoint Channel::endpoint() const noexcept {
         .module = Module::vpss,
         .device = group_ != nullptr ? group_->group : -1,
         .channel = static_cast<std::int32_t>(index_),
+        .keep = group_,
     };
 }
 

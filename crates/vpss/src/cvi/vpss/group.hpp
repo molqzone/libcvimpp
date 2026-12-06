@@ -45,7 +45,8 @@ public:
     [[nodiscard]] std::size_t channel_count() const noexcept;
     [[nodiscard]] std::optional<Channel> channel(std::size_t index) const noexcept;
 
-    /// The channel as a bind source (`CVI_SYS_Bind` endpoint).
+    /// The channel as a bind source (`CVI_SYS_Bind` endpoint). The endpoint
+    /// keeps this group alive, so a `Link` cannot outlive what it binds.
     [[nodiscard]] Endpoint endpoint(std::size_t index) const noexcept;
 
 private:

@@ -4,6 +4,7 @@
 #include <cvi/sys/sys.hpp>
 #include <cvi/sys/timeout.hpp>
 #include <cvi/venc/venc.hpp>
+#include <cvi/vi/vi.hpp>
 #include <cvi/vpss/group.hpp>
 #include <cvi/vpss/vpss.hpp>
 
@@ -15,24 +16,9 @@
 
 namespace cvi::camera {
 
-/// Manual exposure and white balance. `exposure_us == 0` keeps the vendor's
-/// automatic 3A loop; a non-zero value locks AE to that exposure with the gains
-/// below, and locks AWB only when the gains actually correct something (unity
-/// gains are "no correction", which under an LED leaves a green cast strong
-/// enough to classify a neutral lamp as a green beacon).
-struct Exposure {
-    std::uint32_t exposure_us = 0;
-    std::uint32_t again = 1024;
-    std::uint32_t dgain = 1024;
-    std::uint32_t isp_dgain = 1024;
-    std::uint16_t wb_rgain = 1024;
-    std::uint16_t wb_ggain = 1024;
-    std::uint16_t wb_bgain = 1024;
-};
-
 struct Config {
-    /// Null selects the middleware default (`/mnt/data/sensor_cfg.ini`).
-    const char* sensor_ini_path = nullptr;
+    /// Where the sensor ini is and what keeps its floorplan alive.
+    vi::Config sensor{};
     /// Common-pool block size in bytes; 0 asks for the sensor's calculated
     /// minimum. The floorplan is two pools because that is what this board's ION
     /// heap admits (see `VbPools`).
@@ -40,7 +26,8 @@ struct Config {
     std::uint32_t vi_pool_count = 6;
     /// The channel the pipeline hands out.
     vpss::Output output{};
-    Exposure exposure{};
+    /// Applied once the stack is up; `exposure_us == 0` leaves 3A automatic.
+    vi::Exposure exposure{};
 };
 
 /// A channel plus the token that turns it on. Returned by `Capture::encode`, so
@@ -50,14 +37,17 @@ struct Encoder {
     venc::Encoding encoding;
 };
 
-/// The whole capture path: SYS, the VB floorplan, VI, ISP, a VPSS group and the
-/// link between VI and that group -- in one construction, torn down in reverse.
+/// The composition, and the only thing that knows the order: SYS, the VB
+/// floorplan, VI/ISP, a VPSS group, the link between them -- and `encode`, which
+/// needs all of it but can only be reached through here.
 ///
-/// This is the capability the rest of the library is missing a token for. The
-/// vendor gives VPSS and VENC no `Init`, so there is nothing to hang a
-/// "pipeline is up" proof on; a `Capture` is that proof, and `encode` exists only
-/// on it. Holding one means the bring-up succeeded, and that is the only way to
-/// obtain a VENC channel that this library offers.
+/// It is deliberately thin. The bring-up lives in `vi::Vi`, the channel in
+/// `vpss::Group`, and every piece is usable on its own; what this type adds is
+/// the order plus the fact that a `Capture` exists only if all of it worked.
+///
+/// Nothing here depends on member declaration order for correctness: the `Link`
+/// holds both endpoints, each endpoint holds its owner, and `vi::Vi` holds the
+/// floorplan. Destroying the members in any order releases the same graph.
 class Capture {
 public:
     [[nodiscard]] static std::expected<Capture, std::string> open(const Config& config);
@@ -70,7 +60,7 @@ public:
     [[nodiscard]] std::expected<std::optional<Frame>, std::string> receive(Timeout timeout) const;
 
     /// Lock or release AE/AWB after the pipeline is running.
-    [[nodiscard]] std::expected<void, std::string> set_exposure(const Exposure& exposure) const;
+    [[nodiscard]] std::expected<void, std::string> set_exposure(const vi::Exposure& exposure) const;
 
     /// A VENC channel fed by this pipeline. `config.size` must match `width()` by
     /// `height()`: the channel is fed from this group and cannot encode more than

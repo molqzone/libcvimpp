@@ -10,14 +10,23 @@
 
 namespace cvi {
 
-/// One module channel as a bind endpoint (`MMF_CHN_S`). A plain address, not
-/// evidence that the channel exists.
+/// One module channel as a bind endpoint (`MMF_CHN_S`).
+///
+/// `keep` is what makes a `Link` safe without anyone remembering an order: the
+/// binding holds a reference to both ends, so neither can be destroyed while the
+/// link exists. Without it, "unbind before destroying the channel" would be a
+/// convention, and violating it fails inside the SDK instead of at compile time.
+///
+/// Identity is `(module, device, channel)`; the keepalive is not part of it.
 struct Endpoint {
     Module module;
     std::int32_t device = 0;
     std::int32_t channel = 0;
+    std::shared_ptr<const void> keep;
 
-    friend constexpr bool operator==(Endpoint, Endpoint) = default;
+    friend bool operator==(const Endpoint& a, const Endpoint& b) noexcept {
+        return a.module == b.module && a.device == b.device && a.channel == b.channel;
+    }
 };
 
 namespace detail {

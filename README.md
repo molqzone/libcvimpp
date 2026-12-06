@@ -14,11 +14,13 @@ crates/
     src/cvi/sys/{module,status,timeout,sys,vb,ion,mapping_cache,bind}.hpp
   frame/  cvi_frame   PIXEL_FORMAT_E, VIDEO_FRAME_S as a value
     src/cvi/frame/{format,frame,sdk}.hpp
+  vi/     cvi_vi      VI + ISP bring-up (the vendor couples them), exposure lock
+    src/cvi/vi/vi.hpp
   vpss/   cvi_vpss    VPSS group + channels, aspect/crop fit, frame hand-out
     src/cvi/vpss/{vpss,group}.hpp
   venc/   cvi_venc    VENC channels, `Encoding` token, `Stream` handle
     src/cvi/venc/{types,venc}.hpp
-  camera/ cvi_camera  the pipeline: SYS, VB, VI, ISP, VPSS, link -- and the
+  camera/ cvi_camera  the composition: SYS, VB, Vi, Group, Link -- and the
                       capability that `encode` requires
     src/cvi/camera/capture.hpp
 cmake/
@@ -67,7 +69,11 @@ directory, for two reasons:
 
 ## The six rules this follows
 
-1. **State is a shared handle, not a pimpl.** `Sys`, `VbPools`, `IonBuffer`,
+1. **Lifetimes are references, not declaration order.** `Endpoint` carries a
+   keepalive, so a `Link` cannot outlive either end of what it binds; `vi::Vi`
+   holds the VB floorplan, `Group` holds `Sys`. Destroying a `Capture` releases
+   the same graph whatever order its members are written in.
+7. **State is a shared handle, not a pimpl.** `Sys`, `VbPools`, `IonBuffer`,
    `Link`, `Frame` are `shared_ptr<const State>`-backed, copyable, and there is
    no move constructor, so no handle is ever empty.
 2. **A factory is `std::expected<T, std::string>`.** `Sys::acquire`,
@@ -140,6 +146,8 @@ Measured on the board (2026-12-06, `5.10.4-20241014-4+`, application stopped):
 | `Sys::acquire()` + `VbPools::create(2 pools)` | accepted; `cvi_sys_vb_layout` exits 0 |
 | `vpss::Group::create` (640x480 NV21, crop) | group 0 created; `receive` -> `nullopt` on timeout |
 | `venc::VideoChannel::create(chn 0)` | **blocks**, not even after 75 s |
+| `vi::Vi::open` with no VB floorplan | `vi_sdk_enable_chn` ENOMEM, then SIGSEGV |
+| `vi::Vi::open` with one | streams 640x480 NV21 at 180 fps, exit 0 |
 | `CVI_VENC_CreateChn(chn 1)` | `CVI_ID_VENC/0x04 EN_ERR_NOT_SUPPORT (0xC0078008)` |
 | `CVI_VENC_GetChnAttr(255)` | bare `-1` -- this is what fixed the status decoder |
 
