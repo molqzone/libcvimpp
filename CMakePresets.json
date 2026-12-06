@@ -14,6 +14,15 @@
             }
         },
         {
+            "name": "board-test",
+            "displayName": "Board with tests (clang, riscv64)",
+            "inherits": "board",
+            "binaryDir": "${sourceDir}/build/board-test",
+            "cacheVariables": {
+                "CVIMPP_BUILD_TESTING": "ON"
+            }
+        },
+        {
             "name": "host-check",
             "displayName": "Host compile check (headers only, no vendor libraries)",
             "description": "Compiles every crate and example source for the host, against the vendor headers, without linking the target archives.",
@@ -29,6 +38,7 @@
     ],
     "buildPresets": [
         { "name": "board", "configurePreset": "board" },
+        { "name": "board-test", "configurePreset": "board-test" },
         { "name": "host-check", "configurePreset": "host-check" }
     ]
 }

@@ -2,6 +2,7 @@
 #include <cvi/sys/vb.hpp>
 
 #include <format>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -11,6 +12,13 @@
 namespace cvi {
 
 namespace {
+
+// VB is a kernel-global floorplan but `CVI_VB_SetConfig` on an initialized set
+// only logs "has already inited, set_config cmd has no effect" and returns
+// success, so a second `create` would silently keep the first layout. One
+// process-local flag turns that into an error.
+std::mutex g_mutex;
+bool g_live = false;
 
 [[nodiscard]] constexpr VB_REMAP_MODE_E to_sdk(Caching caching) noexcept {
     return caching == Caching::cached ? VB_REMAP_MODE_CACHED : VB_REMAP_MODE_NOCACHE;
@@ -25,6 +33,8 @@ struct VbPools::State {
         if (const CVI_S32 status = CVI_VB_Exit(); status != CVI_SUCCESS) {
             report_teardown_failure("CVI_VB_Exit", status);
         }
+        const std::scoped_lock lock{g_mutex};
+        g_live = false;
     }
 
     Sys sys; // SYS outlives VB
@@ -40,6 +50,14 @@ std::expected<VbPools, std::string> VbPools::create(const Sys& sys, std::span<co
     if (pools.size() > max_pools) {
         return std::unexpected(std::format("CVI_VB_SetConfig: floorplan of {} pools (allowed: 1..{})",
                                           pools.size(), max_pools));
+    }
+
+    {
+        const std::scoped_lock lock{g_mutex};
+        if (g_live) {
+            return std::unexpected(std::string{
+                "CVI_VB_SetConfig: a floorplan is already live in this process"});
+        }
     }
 
     VB_CONFIG_S config{};
@@ -58,6 +76,10 @@ std::expected<VbPools, std::string> VbPools::create(const Sys& sys, std::span<co
     // reported with the call name rather than as a bare code.
     if (auto ok = check_status("CVI_VB_Init", CVI_VB_Init()); !ok) {
         return std::unexpected(std::move(ok).error());
+    }
+    {
+        const std::scoped_lock lock{g_mutex};
+        g_live = true;
     }
     return VbPools{std::make_shared<const State>(sys, std::vector<VbPool>{pools.begin(), pools.end()})};
 }

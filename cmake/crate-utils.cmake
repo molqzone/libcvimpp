@@ -74,6 +74,12 @@ function(crate)
             set(_target "${ARG_NAME}_${_stem}")
             add_executable("${_target}" "${_file}")
             target_link_libraries("${_target}" PRIVATE GTest::gtest_main "${ARG_NAME}")
+            # gtest-printers.h trips -Wcharacter-conversion. The directory arrives
+            # through the link interface as a plain -I, so marking it SYSTEM does
+            # not reach it; suppressing the one warning is the narrow fix.
+            if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+                target_compile_options("${_target}" PRIVATE -Wno-character-conversion)
+            endif()
             add_test(NAME "${_target}" COMMAND "${_target}")
         endforeach()
     elseif(_tests)

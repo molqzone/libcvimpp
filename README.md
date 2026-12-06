@@ -43,6 +43,14 @@ cmake --preset board
 cmake --build --preset board
 ```
 
+Tests are cross-compiled with GTest pulled by FetchContent, deployed and run on
+the board (they need `/dev/cvi-*` and the camera application stopped):
+
+```
+cmake --preset board-test && cmake --build --preset board-test
+CVIMPP_TEST_TARGET=debian@10.42.0.1 scripts/run-tests.sh
+```
+
 The host compile check (GCC, no vendor libraries) is the second preset:
 
 ```
@@ -175,8 +183,19 @@ Verified on this machine:
 - `cmake --preset host-check` compiles every crate under GCC with
   `-Wall -Wextra -Wpedantic`.
 
-Not done yet: `camera`, `vi`, `isp`, `sensor`; `tests/` needs a cross-built
-GTest (the hook in `crate-utils.cmake` fires when it appears).
+30 tests across seven binaries pass on the board:
+
+| binary | tests | what it pins |
+| --- | ---: | --- |
+| `cvi_sys_status_test` | 9 | the packed-word decoder, and that a bare `-1` is not one |
+| `cvi_sys_timeout_test` | 3 | the SDK's -1/0 encoding staying out of call sites |
+| `cvi_sys_vb_test` | 3 | repeated floorplans, and that a second live one is refused |
+| `cvi_frame_format_test` | 5 | plane layouts, and that unknown formats stay unknown |
+| `cvi_vi_vi_test` | 4 | probe/open agreement, exposure lock, reopen after close |
+| `cvi_vpss_group_test` | 4 | rejected configs, id reuse after destroy, timeout is `nullopt` |
+| `cvi_camera_teardown_test` | 2 | repeated open/close, and a refused encode geometry |
+
+Not done yet: `isp`, `sensor`.
 
 ### No module leases above `Sys`
 

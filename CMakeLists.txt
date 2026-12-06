@@ -14,6 +14,7 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 include(cvi)
 include(crate-utils)
+include(test)
 
 if(NOT CVIMPP_HEADERS_ONLY)
     # Crates that reach the sensor path record DT_NEEDED on the vendor sensor
