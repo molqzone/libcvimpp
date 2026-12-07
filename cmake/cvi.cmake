@@ -32,10 +32,6 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND CMAKE_CXX_COMPILER_VERSION VERSION_
         "public headers use <format>")
 endif()
 
-if(NOT CVIMPP_MIDDLEWARE_DIR AND DEFINED ENV{CVIMPP_MIDDLEWARE_DIR})
-    set(CVIMPP_MIDDLEWARE_DIR "$ENV{CVIMPP_MIDDLEWARE_DIR}")
-endif()
-
 if(NOT CVIMPP_MIDDLEWARE_DIR)
     message(FATAL_ERROR
         "CVIMPP_MIDDLEWARE_DIR must point at boards/<board>-sd/middleware")

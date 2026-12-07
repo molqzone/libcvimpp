@@ -29,7 +29,12 @@ endif()
 
 # Static when consumed by the firmware: the board deploys one binary, and six
 # shared objects would mean six files to keep in step with it.
-set(CVIMPP_CRATE_TYPE "SHARED" CACHE STRING "Library type for the crates (SHARED or STATIC)")
+# The consumer decides: a firmware that ships one binary wants STATIC, anything
+# else wants SHARED. A library that picks one of those by default makes the other
+# case look like a build bug.
+if(NOT DEFINED CVIMPP_CRATE_TYPE OR CVIMPP_CRATE_TYPE STREQUAL "")
+    message(FATAL_ERROR "CVIMPP_CRATE_TYPE must be SHARED or STATIC")
+endif()
 
 if(NOT CVIMPP_HEADERS_ONLY)
     # Crates that reach the sensor path record DT_NEEDED on the vendor sensor
