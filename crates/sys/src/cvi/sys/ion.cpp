@@ -1,0 +1,62 @@
+#include <cvi/sys/ion.hpp>
+#include <cvi/sys/status.hpp>
+
+#include <format>
+#include <string>
+#include <utility>
+
+#include <cvi_sys.h>
+
+namespace cvi::detail {
+
+struct Mapping {
+    Mapping(PhysAddr phys_in, void* base_in, std::uint32_t size_in) : phys{phys_in}, base{base_in}, size{size_in} {}
+
+    Mapping(const Mapping&) = delete;
+    Mapping& operator=(const Mapping&) = delete;
+
+    ~Mapping() {
+        if (const CVI_S32 status = CVI_SYS_Munmap(base, size); status != CVI_SUCCESS) {
+            report_teardown_failure("CVI_SYS_Munmap", status);
+        }
+    }
+
+    PhysAddr phys;
+    void* base;
+    std::uint32_t size;
+};
+
+std::expected<std::shared_ptr<const Mapping>, std::string> map_physical(const Sys& /*sys*/, PhysAddr phys,
+                                                                        std::uint32_t size, Caching caching) {
+    if (size == 0) {
+        return std::unexpected(std::format("CVI_SYS_Mmap: zero-length mapping at 0x{:X}", std::to_underlying(phys)));
+    }
+    void* const base = caching == Caching::cached ? CVI_SYS_MmapCache(std::to_underlying(phys), size)
+                                                  : CVI_SYS_Mmap(std::to_underlying(phys), size);
+    if (base == nullptr) {
+        return std::unexpected(
+            std::format("CVI_SYS_Mmap: NULL for 0x{:X}+0x{:X}", std::to_underlying(phys), size));
+    }
+    return std::make_shared<const Mapping>(phys, base, size);
+}
+
+std::uint64_t mapping_phys(const Mapping& mapping) noexcept { return std::to_underlying(mapping.phys); }
+
+std::span<std::byte> mapping_bytes(const Mapping& mapping) noexcept {
+    return {static_cast<std::byte*>(mapping.base), mapping.size};
+}
+
+std::expected<void, std::string> invalidate_cache(const Mapping& mapping, std::size_t offset, std::size_t length) {
+    auto* const base = static_cast<std::byte*>(mapping.base) + offset;
+    return check_status("CVI_SYS_IonInvalidateCache",
+                        CVI_SYS_IonInvalidateCache(mapping_phys(mapping) + offset, base,
+                                                   static_cast<CVI_U32>(length)));
+}
+
+std::expected<void, std::string> flush_cache(const Mapping& mapping, std::size_t offset, std::size_t length) {
+    auto* const base = static_cast<std::byte*>(mapping.base) + offset;
+    return check_status("CVI_SYS_IonFlushCache",
+                        CVI_SYS_IonFlushCache(mapping_phys(mapping) + offset, base, static_cast<CVI_U32>(length)));
+}
+
+} // namespace cvi::detail

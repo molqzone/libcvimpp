@@ -1,99 +1,61 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.20)
 
+# Standalone, this is the whole project: it owns the standard, the output
+# directories, its presets and its tests. As a subproject (add_subdirectory from
+# the board application) it must not touch any of that -- the application owns
+# them, and pulling GTest in for a firmware build would be absurd.
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-  project(cvimpp LANGUAGES C CXX)
+    project(cvimpp VERSION 0.2.0 LANGUAGES C CXX)
+    set(CVIMPP_STANDALONE ON)
+
+    set(CMAKE_CXX_STANDARD 23)
+    set(CMAKE_CXX_STANDARD_REQUIRED ON)
+    set(CMAKE_CXX_EXTENSIONS OFF)
+
+    set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+    set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+else()
+    set(CVIMPP_STANDALONE OFF)
 endif()
 
-set(CVIMPP_MIDDLEWARE_DIR "" CACHE PATH
-    "CVI middleware build directory (boards/<board>-sd/middleware)")
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
-if(NOT CVIMPP_MIDDLEWARE_DIR)
-  message(FATAL_ERROR
-    "CVIMPP_MIDDLEWARE_DIR must point at the board middleware build directory")
+include(cvi)
+include(crate-utils)
+if(CVIMPP_STANDALONE)
+    include(test)
 endif()
 
-get_filename_component(_cvi_board_build "${CVIMPP_MIDDLEWARE_DIR}/.." ABSOLUTE)
+# Static when consumed by the firmware: the board deploys one binary, and six
+# shared objects would mean six files to keep in step with it.
+set(CVIMPP_CRATE_TYPE "SHARED" CACHE STRING "Library type for the crates (SHARED or STATIC)")
 
-set(_cvi_include_dirs
-  ${CVIMPP_MIDDLEWARE_DIR}/include
-  ${CVIMPP_MIDDLEWARE_DIR}/include/isp/cv181x
-  ${CVIMPP_MIDDLEWARE_DIR}/modules/isp/include/cv181x
-  ${CVIMPP_MIDDLEWARE_DIR}/sample/common
-  ${CVIMPP_MIDDLEWARE_DIR}/component/isp/common
-  ${_cvi_board_build}/kernel/riscv/usr/include)
+if(NOT CVIMPP_HEADERS_ONLY)
+    # Crates that reach the sensor path record DT_NEEDED on the vendor sensor
+    # libraries; their sonames have to resolve when an example is linked.
+    add_link_options("-Wl,-rpath-link,${CVIMPP_MIDDLEWARE_DIR}/lib")
+endif()
 
-foreach(_include_dir IN LISTS _cvi_include_dirs)
-  if(NOT IS_DIRECTORY "${_include_dir}")
-    message(FATAL_ERROR "CVI middleware include directory not found: ${_include_dir}")
-  endif()
-endforeach()
+option(CVIMPP_BUILD_EXAMPLES "Build each crate's examples" ON)
+option(CVIMPP_HEADERS_ONLY "Use the vendor headers without the target libraries (host compile check)" OFF)
 
-set(_cvi_archives
-  ${CVIMPP_MIDDLEWARE_DIR}/lib/libsample.a
-  ${CVIMPP_MIDDLEWARE_DIR}/lib/libisp.a
-  ${CVIMPP_MIDDLEWARE_DIR}/lib/libisp_algo.a
-  ${CVIMPP_MIDDLEWARE_DIR}/lib/libae.a
-  ${CVIMPP_MIDDLEWARE_DIR}/lib/libawb.a
-  ${CVIMPP_MIDDLEWARE_DIR}/lib/libaf.a
-  ${CVIMPP_MIDDLEWARE_DIR}/lib/libcvi_bin.a
-  ${CVIMPP_MIDDLEWARE_DIR}/lib/libcvi_bin_isp.a
-  ${CVIMPP_MIDDLEWARE_DIR}/lib/libvi.a
-  ${CVIMPP_MIDDLEWARE_DIR}/lib/libvpss.a
-  ${CVIMPP_MIDDLEWARE_DIR}/lib/libvenc.a
-  ${CVIMPP_MIDDLEWARE_DIR}/lib/libvdec.a
-  ${CVIMPP_MIDDLEWARE_DIR}/lib/libvo.a
-  ${CVIMPP_MIDDLEWARE_DIR}/lib/librgn.a
-  ${CVIMPP_MIDDLEWARE_DIR}/lib/libsys.a
-  ${CVIMPP_MIDDLEWARE_DIR}/lib/libcvi_ive.a
-  ${CVIMPP_MIDDLEWARE_DIR}/lib/libmisc.a
-  ${CVIMPP_MIDDLEWARE_DIR}/lib/libgdc.a
-  ${CVIMPP_MIDDLEWARE_DIR}/lib/libraw_dump.a
-  ${CVIMPP_MIDDLEWARE_DIR}/lib/libjson-c.a
-  ${CVIMPP_MIDDLEWARE_DIR}/lib/3rd/libini.a
-  ${CVIMPP_MIDDLEWARE_DIR}/lib/3rd/libcli.a)
+add_subdirectory(crates)
 
-foreach(_archive IN LISTS _cvi_archives)
-  if(NOT EXISTS "${_archive}")
-    message(FATAL_ERROR "CVI middleware archive not found: ${_archive}")
-  endif()
-endforeach()
+# One name to link. The application says `target_link_libraries(xr PUBLIC
+# cvimpp)` and gets the whole stack, the same way it did with the monolith.
+add_library(cvimpp INTERFACE)
+target_link_libraries(cvimpp INTERFACE cvi_sys cvi_frame cvi_vi cvi_vpss cvi_venc cvi_camera)
 
-add_library(cvimpp STATIC
-  src/cvi_status.cpp
-  src/cvi_context.cpp
-  src/cvi_vpss.cpp
-  src/cvi_frame.cpp
-  src/cvi_capture.cpp
-  src/cvi_encoder.cpp)
+# Diagnostics live outside the crate model: they link the vendor headers
+# directly, which no crate is allowed to expose. They are executables, so they
+# need the real libraries and do not exist in the headers-only check.
+if(CVIMPP_STANDALONE AND NOT CVIMPP_HEADERS_ONLY)
+add_executable(cvi_probe tools/probe.cpp)
+target_link_libraries(cvi_probe PRIVATE cvi_sys cvi_frame cvi_vpss cvi_venc cvi::mpi)
+target_compile_options(cvi_probe PRIVATE -Wall -Wextra -Wpedantic)
 
-# C++23：公共 API 用 `std::expected` 报构造失败，消费方一起升到 23。
-# C++23: the public API reports construction failures with `std::expected`, so consumers
-# move up with it.
-target_compile_features(cvimpp PUBLIC cxx_std_23)
-# 与中间件库保持**同一组传感器宏**：`SAMPLE_SNS_TYPE_E` 的编号本身是被这些宏包着的，
-# 应用侧少定义一个，它看到的枚举就和库里差一位——ini 在库里解析成第 N 项，应用把同一个
-# 数值传回去却对应另一个传感器，查表于是返回 NULL（"fail to find pstSnsObj"）。
-# Keep the **same sensor macros as the middleware library**: `SAMPLE_SNS_TYPE_E`'s
-# numbering is itself guarded by them, so an application that defines one fewer sees a
-# different enum -- the ini resolves to entry N inside the library while the same number means
-# another sensor when it comes back, and the lookup returns NULL.
-target_compile_definitions(cvimpp PRIVATE __CV181X__ ARCH_CV181X SENSOR_SMS_SC035HGS)
-target_include_directories(cvimpp
-  PUBLIC ${CMAKE_CURRENT_LIST_DIR}/include
-  PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src)
-target_include_directories(cvimpp SYSTEM PRIVATE ${_cvi_include_dirs})
-target_compile_options(cvimpp PRIVATE -Wall -Wextra -Wpedantic)
-
-target_link_directories(cvimpp PUBLIC
-  ${CVIMPP_MIDDLEWARE_DIR}/lib)
-
-# The CVI archives are mutually recursive. Keep the complete vendor closure in
-# the library target so applications only link cvimpp, while the group keeps
-# archive extraction deterministic on CMake versions without LINK_GROUP.
-target_link_libraries(cvimpp PUBLIC
-  "-Wl,--start-group"
-  ${_cvi_archives}
-  "-l:libsns_full.so"
-  "-l:libsns_sc035hgs.so"
-  "-Wl,--end-group"
-  atomic pthread dl m)
+add_executable(cvi_venc_try tools/venc_try.cpp)
+target_link_libraries(cvi_venc_try PRIVATE cvi_sys cvi_venc cvi::mpi)
+target_compile_options(cvi_venc_try PRIVATE -Wall -Wextra -Wpedantic)
+endif()
