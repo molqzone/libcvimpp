@@ -5,6 +5,7 @@
 #include <mutex>
 
 #include <cvi_sys.h>
+#include <cvi_vb.h>
 
 namespace cvi {
 
@@ -42,6 +43,16 @@ struct Sys::Lifetime {
 };
 
 Sys::Sys(std::shared_ptr<const Lifetime> lifetime) noexcept : lifetime_{std::move(lifetime)} {}
+
+void force_shutdown() noexcept {
+    // VB 先于 SYS：池子是从 SYS 的内存里划出来的。
+    // VB before SYS: the pools are carved out of SYS's memory.
+    (void)CVI_VB_Exit();
+    (void)CVI_SYS_Exit();
+    Registry& state = registry();
+    const std::scoped_lock lock{state.mutex};
+    state.users = 0;
+}
 
 std::expected<Sys, std::string> Sys::acquire() {
     Registry& state = registry();
